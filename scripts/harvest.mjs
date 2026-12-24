@@ -313,7 +313,7 @@ async function readPartialText(response, maxBytes) {
 async function fetchJson(url, headers = {}, timeoutMs = 15000) {
   const res = await fetch(url, {
     headers: {
-      'User-Agent': 'DeployDrift-Harvester/2.1',
+      'User-Agent': 'random-deploys-harvester/2.1',
       Accept: 'application/json',
       ...headers,
     },
@@ -325,7 +325,7 @@ async function fetchJson(url, headers = {}, timeoutMs = 15000) {
 
 async function fetchText(url, timeoutMs = 15000) {
   const res = await fetch(url, {
-    headers: { 'User-Agent': 'DeployDrift-Harvester/2.1' },
+    headers: { 'User-Agent': 'random-deploys-harvester/2.1' },
     signal: AbortSignal.timeout(timeoutMs),
   });
   if (!res.ok) throw new Error(`HTTP ${res.status} for ${url}`);

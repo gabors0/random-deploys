@@ -1,7 +1,7 @@
 import type { HostFilter, SiteEntry } from '../types';
 
-const SAVED_KEY = 'deploydrift:saved:v1';
-const HIDDEN_KEY = 'deploydrift:hidden:v1';
+const SAVED_KEY = 'random-deploys:saved:v1';
+const HIDDEN_KEY = 'random-deploys:hidden:v1';
 
 export function shuffleArray<T>(items: readonly T[]): T[] {
   const arr = [...items];

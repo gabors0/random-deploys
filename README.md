@@ -1,4 +1,4 @@
-# DeployDrift
+# random-deploys
 
 A StumbleUpon-style random website explorer for live community apps hosted on `*.vercel.app` and `*.pages.dev`, rendered inside a sandboxed iframe viewer.
 

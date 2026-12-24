@@ -375,13 +375,13 @@ export default function App() {
             type="button"
             className="brand"
             onClick={() => setAboutOpen(true)}
-            title="About DeployDrift & keyboard shortcuts"
+            title="About random-deploys & keyboard shortcuts"
           >
             <span className="brand-mark" aria-hidden="true">
               <span className="mark-vercel" />
               <span className="mark-pages" />
             </span>
-            <span className="brand-name">DeployDrift</span>
+            <span className="brand-name">random-deploys</span>
           </button>
 
           <button
@@ -824,9 +824,9 @@ export default function App() {
             if (e.target === e.currentTarget) setAboutOpen(false);
           }}
         >
-          <div className="modal" role="dialog" aria-label="About DeployDrift">
+          <div className="modal" role="dialog" aria-label="About random-deploys">
             <div className="popover-header">
-              <h2>DeployDrift</h2>
+              <h2>random-deploys</h2>
               <button
                 type="button"
                 className="icon-btn"
