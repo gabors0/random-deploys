@@ -11,6 +11,7 @@ import {
   HelpCircle,
   History,
   Info,
+  MoreVertical,
   RotateCw,
   Star,
   X,
@@ -57,6 +58,7 @@ export default function App() {
 
   const [copied, setCopied] = useState<boolean>(false);
   const [infoOpen, setInfoOpen] = useState<boolean>(false);
+  const [moreOpen, setMoreOpen] = useState<boolean>(false);
   const [aboutOpen, setAboutOpen] = useState<boolean>(false);
   const [drawerOpen, setDrawerOpen] = useState<boolean>(false);
   const [drawerTab, setDrawerTab] = useState<DrawerTab>('history');
@@ -71,6 +73,7 @@ export default function App() {
   });
   const slowTimerRef = useRef<number | null>(null);
   const infoWrapRef = useRef<HTMLDivElement | null>(null);
+  const moreWrapRef = useRef<HTMLDivElement | null>(null);
 
   const currentSite = historyIndex >= 0 ? history[historyIndex] ?? null : null;
 
@@ -105,6 +108,7 @@ export default function App() {
   const navigateToSite = useCallback(
     (site: SiteEntry) => {
       setInfoOpen(false);
+      setMoreOpen(false);
       setHistory((prev) => {
         const sliced = prev.slice(0, historyIndex + 1);
         return [...sliced, site];
@@ -287,17 +291,20 @@ export default function App() {
     };
   }, [startFrameLoading]);
 
-  // Close info popover on outside click
+  // Close popovers on outside click
   useEffect(() => {
-    if (!infoOpen) return;
+    if (!infoOpen && !moreOpen) return;
     const onPointerDown = (e: MouseEvent) => {
-      if (infoWrapRef.current && !infoWrapRef.current.contains(e.target as Node)) {
+      if (infoOpen && infoWrapRef.current && !infoWrapRef.current.contains(e.target as Node)) {
         setInfoOpen(false);
+      }
+      if (moreOpen && moreWrapRef.current && !moreWrapRef.current.contains(e.target as Node)) {
+        setMoreOpen(false);
       }
     };
     window.addEventListener('mousedown', onPointerDown);
     return () => window.removeEventListener('mousedown', onPointerDown);
-  }, [infoOpen]);
+  }, [infoOpen, moreOpen]);
 
   // Keyboard shortcuts
   useEffect(() => {
@@ -311,6 +318,7 @@ export default function App() {
           setDrawerOpen(false);
           setAboutOpen(false);
           setInfoOpen(false);
+          setMoreOpen(false);
         }
         return;
       }
@@ -321,6 +329,7 @@ export default function App() {
         setDrawerOpen(false);
         setAboutOpen(false);
         setInfoOpen(false);
+        setMoreOpen(false);
         return;
       }
 
@@ -419,7 +428,7 @@ export default function App() {
             </button>
             <button
               type="button"
-              className="icon-btn"
+              className="icon-btn nav-forward-btn"
               onClick={goForward}
               disabled={!dataset || counts[filter] === 0}
               title={historyIndex < history.length - 1 ? 'Next site (→)' : 'Random next site (→)'}
@@ -434,19 +443,28 @@ export default function App() {
           <button
             type="button"
             className="site-pill"
-            onClick={() => currentSite && setInfoOpen((v) => !v)}
+            onClick={() => {
+              if (!currentSite) return;
+              setMoreOpen(false);
+              setInfoOpen((v) => !v);
+            }}
             title="View site details"
           >
             {currentSite ? (
               <>
                 <span className={`host-tag ${currentSite.host}`}>
-                  {currentSite.host === 'vercel' ? '▲ vercel.app' : '● pages.dev'}
+                  <span className="host-tag-symbol">
+                    {currentSite.host === 'vercel' ? '▲' : '●'}
+                  </span>
+                  <span className="host-tag-label">
+                    {currentSite.host === 'vercel' ? 'vercel.app' : 'pages.dev'}
+                  </span>
                 </span>
                 <span className="site-meta-inline">
                   <span className="site-title">{currentSite.title}</span>
                   <span className="site-host-url">{displayHostname(currentSite)}</span>
                 </span>
-                <Info size={14} style={{ flexShrink: 0, color: 'var(--text-dim)' }} />
+                <Info size={14} className="site-pill-info-icon" />
               </>
             ) : (
               <span className="site-title" style={{ color: 'var(--text-muted)' }}>
@@ -541,7 +559,7 @@ export default function App() {
 
           <button
             type="button"
-            className="icon-btn"
+            className="icon-btn desktop-only-btn"
             onClick={handleReload}
             disabled={!currentSite}
             title="Reload iframe"
@@ -563,7 +581,7 @@ export default function App() {
 
           <button
             type="button"
-            className={`icon-btn ${copied ? 'copied' : ''}`}
+            className={`icon-btn desktop-only-btn ${copied ? 'copied' : ''}`}
             onClick={copyCurrentUrl}
             disabled={!currentSite}
             title="Copy site URL"
@@ -574,7 +592,7 @@ export default function App() {
 
           {currentSite ? (
             <a
-              className="icon-btn"
+              className="icon-btn tablet-up-btn"
               href={currentSite.url}
               target="_blank"
               rel="noopener noreferrer"
@@ -584,14 +602,19 @@ export default function App() {
               <ExternalLink size={15} />
             </a>
           ) : (
-            <button type="button" className="icon-btn" disabled aria-label="Open in new tab">
+            <button
+              type="button"
+              className="icon-btn tablet-up-btn"
+              disabled
+              aria-label="Open in new tab"
+            >
               <ExternalLink size={15} />
             </button>
           )}
 
           <button
             type="button"
-            className="icon-btn"
+            className="icon-btn desktop-only-btn"
             onClick={hideCurrentSite}
             disabled={!currentSite}
             title="Skip & hide broken site"
@@ -603,7 +626,11 @@ export default function App() {
           <button
             type="button"
             className={`icon-btn ${drawerOpen ? 'active' : ''}`}
-            onClick={() => setDrawerOpen((v) => !v)}
+            onClick={() => {
+              setMoreOpen(false);
+              setInfoOpen(false);
+              setDrawerOpen((v) => !v);
+            }}
             title="History, bookmarks & directory"
             aria-label="Open history and bookmarks"
           >
@@ -612,7 +639,7 @@ export default function App() {
           </button>
 
           <a
-            className="icon-btn"
+            className="icon-btn desktop-only-btn"
             href={REPO_URL}
             target="_blank"
             rel="noopener noreferrer"
@@ -624,13 +651,161 @@ export default function App() {
 
           <button
             type="button"
-            className="icon-btn"
+            className="icon-btn desktop-only-btn"
             onClick={() => setAboutOpen(true)}
             title="Shortcuts & info"
             aria-label="Shortcuts and info"
           >
             <HelpCircle size={15} />
           </button>
+
+          <div className="more-wrap" ref={moreWrapRef}>
+            <button
+              type="button"
+              className={`icon-btn more-btn ${moreOpen ? 'active' : ''}`}
+              onClick={() => {
+                setInfoOpen(false);
+                setMoreOpen((v) => !v);
+              }}
+              title="More actions & filters"
+              aria-label="More actions and filters"
+              aria-expanded={moreOpen}
+            >
+              <MoreVertical size={16} />
+            </button>
+
+            {moreOpen && (
+              <div className="more-menu" role="menu" aria-label="More actions">
+                <div className="more-menu-section more-menu-filters">
+                  <div className="more-menu-label">Host pool</div>
+                  <div className="drawer-filter-row" role="group" aria-label="Host filter">
+                    <button
+                      type="button"
+                      className={`filter-btn ${filter === 'all' ? 'active' : ''}`}
+                      onClick={() => {
+                        handleFilterChange('all');
+                        setMoreOpen(false);
+                      }}
+                    >
+                      All <span className="filter-count">{counts.all}</span>
+                    </button>
+                    <button
+                      type="button"
+                      className={`filter-btn ${filter === 'vercel' ? 'active' : ''}`}
+                      onClick={() => {
+                        handleFilterChange('vercel');
+                        setMoreOpen(false);
+                      }}
+                    >
+                      vercel <span className="filter-count">{counts.vercel}</span>
+                    </button>
+                    <button
+                      type="button"
+                      className={`filter-btn ${filter === 'pages' ? 'active' : ''}`}
+                      onClick={() => {
+                        handleFilterChange('pages');
+                        setMoreOpen(false);
+                      }}
+                    >
+                      pages <span className="filter-count">{counts.pages}</span>
+                    </button>
+                  </div>
+                </div>
+
+                <div className="more-menu-list">
+                  <button
+                    type="button"
+                    className="more-menu-item mobile-only-item"
+                    onClick={() => {
+                      goForward();
+                      setMoreOpen(false);
+                    }}
+                    disabled={!dataset || counts[filter] === 0}
+                  >
+                    <ChevronRight size={15} />
+                    <span>Next site</span>
+                  </button>
+
+                  {currentSite && (
+                    <a
+                      className="more-menu-item mobile-only-item"
+                      href={currentSite.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      onClick={() => setMoreOpen(false)}
+                    >
+                      <ExternalLink size={15} />
+                      <span>Open in new tab</span>
+                    </a>
+                  )}
+
+                  <button
+                    type="button"
+                    className="more-menu-item"
+                    onClick={() => {
+                      handleReload();
+                      setMoreOpen(false);
+                    }}
+                    disabled={!currentSite}
+                  >
+                    <RotateCw size={15} />
+                    <span>Reload frame</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    className="more-menu-item"
+                    onClick={() => {
+                      copyCurrentUrl();
+                      setMoreOpen(false);
+                    }}
+                    disabled={!currentSite}
+                  >
+                    {copied ? <Check size={15} /> : <Copy size={15} />}
+                    <span>{copied ? 'Copied URL!' : 'Copy site URL'}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    className="more-menu-item"
+                    onClick={() => {
+                      hideCurrentSite();
+                      setMoreOpen(false);
+                    }}
+                    disabled={!currentSite}
+                  >
+                    <EyeOff size={15} />
+                    <span>Hide broken site</span>
+                  </button>
+
+                  <div className="more-menu-divider" />
+
+                  <a
+                    className="more-menu-item"
+                    href={REPO_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={() => setMoreOpen(false)}
+                  >
+                    <GitHubIcon size={15} />
+                    <span>View on GitHub</span>
+                  </a>
+
+                  <button
+                    type="button"
+                    className="more-menu-item"
+                    onClick={() => {
+                      setMoreOpen(false);
+                      setAboutOpen(true);
+                    }}
+                  >
+                    <HelpCircle size={15} />
+                    <span>About &amp; shortcuts</span>
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
         </div>
 
         {isLoadingFrame && (
