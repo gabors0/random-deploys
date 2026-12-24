@@ -438,6 +438,39 @@ async function collectFromHackerNewsComments(hostDomain) {
   return results;
 }
 
+async function fetchGitHubSearch(url, headers) {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const res = await fetch(url, {
+      headers: {
+        'User-Agent': 'random-deploys-harvester/2.1',
+        Accept: 'application/vnd.github+json',
+        ...headers,
+      },
+      signal: AbortSignal.timeout(15000),
+    });
+
+    if (res.status === 403 || res.status === 429) {
+      const retryAfter = Number(res.headers.get('retry-after') || 0);
+      const resetEpoch = Number(res.headers.get('x-ratelimit-reset') || 0);
+      const waitMs = retryAfter
+        ? retryAfter * 1000
+        : resetEpoch
+          ? Math.max(2000, resetEpoch * 1000 - Date.now() + 1000)
+          : 15000;
+      if (attempt === 0 && waitMs <= 65000) {
+        console.log(`  [GitHub] rate limit reached, waiting ${(waitMs / 1000).toFixed(1)}s...`);
+        await sleep(waitMs);
+        continue;
+      }
+      throw new Error(`HTTP ${res.status} rate limited`);
+    }
+
+    if (!res.ok) throw new Error(`HTTP ${res.status} for ${url}`);
+    return res.json();
+  }
+  throw new Error(`Failed after retry for ${url}`);
+}
+
 async function collectFromGitHub(hostDomain) {
   const results = [];
   const headers = {};
@@ -446,45 +479,79 @@ async function collectFromGitHub(hostDomain) {
     headers.Authorization = `Bearer ${process.env.GITHUB_TOKEN}`;
   }
 
-  const queries = hasToken
-    ? [
-        `"${hostDomain}" stars:>100`,
-        `"${hostDomain}" stars:30..100`,
-        `"${hostDomain}" stars:10..29`,
-        `"${hostDomain}" stars:5..9`,
-        `"${hostDomain}" stars:2..4`,
-        `"${hostDomain}" game OR tool OR visualizer OR canvas stars:>1`,
-        `"${hostDomain}" interactive OR simulation OR music OR synth stars:>1`,
-        `"${hostDomain}" portfolio OR editor OR playground OR generator stars:>2`,
-      ]
-    : [
-        `"${hostDomain}" stars:>25`,
-        `"${hostDomain}" stars:5..25`,
-        `"${hostDomain}" game OR tool OR visualizer OR app stars:>2`,
-      ];
+  const targetHostType = hostDomain === 'pages.dev' ? 'pages' : 'vercel';
+  const urlInDescRe = new RegExp(
+    `https?:\\/\\/[a-z0-9-]+\\.${hostDomain.replace('.', '\\.')}(?:\\/[^\\s"'<>)]*)?`,
+    'gi',
+  );
 
-  for (const q of queries) {
-    const maxPages = hasToken ? 5 : 2;
-    for (let page = 1; page <= maxPages; page++) {
+  const queries =
+    hostDomain === 'pages.dev'
+      ? hasToken
+        ? [
+            { q: `topic:cloudflare-pages stars:>10`, sort: 'stars', pages: 5 },
+            { q: `topic:cloudflare-pages stars:2..10`, sort: 'stars', pages: 5 },
+            { q: `topic:cloudflare-pages stars:0..1`, sort: 'updated', pages: 6 },
+            { q: `"pages.dev" stars:>25`, sort: 'stars', pages: 5 },
+            { q: `"pages.dev" stars:5..25`, sort: 'stars', pages: 5 },
+            { q: `"pages.dev" stars:2..4`, sort: 'stars', pages: 5 },
+            { q: `"pages.dev" stars:1`, sort: 'updated', pages: 6 },
+            { q: `"pages.dev" stars:0`, sort: 'updated', pages: 6 },
+            { q: `"cloudflare pages" stars:>5`, sort: 'stars', pages: 4 },
+            { q: `"cloudflare pages" stars:1..5`, sort: 'updated', pages: 4 },
+            { q: `topic:cloudflare-workers stars:>5`, sort: 'stars', pages: 3 },
+          ]
+        : [
+            { q: `topic:cloudflare-pages stars:>5`, sort: 'stars', pages: 2 },
+            { q: `"pages.dev" stars:>5`, sort: 'stars', pages: 2 },
+            { q: `"pages.dev" stars:1..5`, sort: 'updated', pages: 2 },
+          ]
+      : hasToken
+        ? [
+            { q: `"vercel.app" stars:>100`, sort: 'stars', pages: 4 },
+            { q: `"vercel.app" stars:30..100`, sort: 'stars', pages: 4 },
+            { q: `"vercel.app" stars:10..29`, sort: 'stars', pages: 4 },
+            { q: `"vercel.app" stars:4..9`, sort: 'stars', pages: 4 },
+            { q: `"vercel.app" game OR tool OR visualizer OR canvas stars:>1`, sort: 'stars', pages: 3 },
+            { q: `"vercel.app" interactive OR simulation OR music OR synth stars:>1`, sort: 'stars', pages: 3 },
+          ]
+        : [
+            { q: `"vercel.app" stars:>25`, sort: 'stars', pages: 2 },
+            { q: `"vercel.app" stars:5..25`, sort: 'stars', pages: 2 },
+          ];
+
+  const reqDelayMs = hasToken ? 2150 : 6500;
+
+  for (const { q, sort, pages } of queries) {
+    for (let page = 1; page <= pages; page++) {
       try {
-        const url = `https://api.github.com/search/repositories?q=${encodeURIComponent(q)}&sort=stars&order=desc&per_page=100&page=${page}`;
-        const data = await fetchJson(url, headers);
+        const url = `https://api.github.com/search/repositories?q=${encodeURIComponent(q)}&sort=${sort}&order=desc&per_page=100&page=${page}`;
+        const data = await fetchGitHubSearch(url, headers);
         if (!data.items || data.items.length === 0) break;
         for (const repo of data.items) {
           if (repo.archived || repo.disabled) continue;
-          const norm = normalizeCandidateUrl(repo.homepage);
-          if (!norm) continue;
-          results.push({
-            ...norm,
-            fallbackTitle: repo.name,
-            fallbackDescription: repo.description || '',
-            source: 'github',
-            sourceUrl: repo.html_url,
-            stars: repo.stargazers_count || 0,
-            priority: 4,
-          });
+          const candidateUrls = [];
+          if (repo.homepage) candidateUrls.push(repo.homepage);
+          if (repo.description) {
+            const matches = repo.description.match(urlInDescRe);
+            if (matches) candidateUrls.push(...matches);
+          }
+          for (const rawUrl of candidateUrls) {
+            const norm = normalizeCandidateUrl(rawUrl);
+            if (!norm || norm.hostType !== targetHostType) continue;
+            results.push({
+              ...norm,
+              fallbackTitle: repo.name,
+              fallbackDescription: repo.description || '',
+              source: 'github',
+              sourceUrl: repo.html_url,
+              stars: repo.stargazers_count || 0,
+              priority: 4,
+            });
+          }
         }
         if (data.items.length < 100) break;
+        await sleep(reqDelayMs);
       } catch (err) {
         console.warn(`[GitHub ${hostDomain}] ${err.message}`);
         break;
@@ -687,8 +754,7 @@ async function main() {
     hnStoriesPages,
     hnCommentsVercel,
     hnCommentsPages,
-    ghVercel,
-    ghPages,
+    ghResults,
   ] = await Promise.all([
     loadPhishingBlocklist(),
     loadExistingSites(),
@@ -696,9 +762,15 @@ async function main() {
     collectFromHackerNewsStories('pages.dev'),
     collectFromHackerNewsComments('vercel.app'),
     collectFromHackerNewsComments('pages.dev'),
-    collectFromGitHub('vercel.app'),
-    collectFromGitHub('pages.dev'),
+    (async () => {
+      // Run GitHub queries sequentially so we stay cleanly under GitHub's 30 req/min Search API limit
+      const pages = await collectFromGitHub('pages.dev');
+      const vercel = await collectFromGitHub('vercel.app');
+      return { pages, vercel };
+    })(),
   ]);
+  const ghPages = ghResults.pages;
+  const ghVercel = ghResults.vercel;
 
   const keptVercel = [];
   const keptPages = [];
